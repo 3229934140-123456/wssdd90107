@@ -1,8 +1,12 @@
 import { useAppStore } from '../../store/useAppStore';
 import { NoteItem } from './NoteItem';
-import { FileText, Filter } from 'lucide-react';
-import { NOTE_STATUS_LABELS, NOTE_STATUS_COLORS } from '../../types';
-import type { NoteStatus } from '../../types';
+import { FileText, Filter, Users } from 'lucide-react';
+import {
+  NOTE_STATUS_LABELS,
+  NOTE_STATUS_COLORS,
+  ROLE_LABELS,
+} from '../../types';
+import type { NoteStatus, RoleType } from '../../types';
 import { cn } from '../../lib/utils';
 
 export function LedgerView() {
@@ -11,6 +15,8 @@ export function LedgerView() {
     getNotesByTopic,
     ledgerStatusFilter,
     setLedgerStatusFilter,
+    ledgerRoleFilter,
+    setLedgerRoleFilter,
   } = useAppStore();
 
   if (!selectedTopicId) {
@@ -18,20 +24,48 @@ export function LedgerView() {
   }
 
   const allNotes = getNotesByTopic(selectedTopicId);
-  const notes =
-    ledgerStatusFilter === 'all'
-      ? allNotes
-      : allNotes.filter((n) => n.status === ledgerStatusFilter);
 
-  const filters: Array<{ key: NoteStatus | 'all'; label: string }> = [
-    { key: 'all', label: `全部 (${allNotes.length})` },
-    { key: 'pending', label: `待跟进 (${allNotes.filter((n) => n.status === 'pending').length})` },
-    { key: 'inProgress', label: `处理中 (${allNotes.filter((n) => n.status === 'inProgress').length})` },
-    { key: 'done', label: `已处理 (${allNotes.filter((n) => n.status === 'done').length})` },
-    { key: 'reviewed', label: `已复盘 (${allNotes.filter((n) => n.status === 'reviewed').length})` },
+  // 角色维度的各状态数量（不受状态筛选影响）
+  const roleCounts: Record<string, number> = {
+    all: allNotes.length,
+    promotion: allNotes.filter((n) => n.role === 'promotion').length,
+    business: allNotes.filter((n) => n.role === 'business').length,
+    fanOperation: allNotes.filter((n) => n.role === 'fanOperation').length,
+  };
+
+  // 状态维度的各状态数量（不受角色筛选影响）
+  const statusCounts: Record<string, number> = {
+    all: allNotes.length,
+    pending: allNotes.filter((n) => n.status === 'pending').length,
+    inProgress: allNotes.filter((n) => n.status === 'inProgress').length,
+    done: allNotes.filter((n) => n.status === 'done').length,
+    reviewed: allNotes.filter((n) => n.status === 'reviewed').length,
+  };
+
+  // 双维度联合筛选
+  const filteredNotes = allNotes.filter((n) => {
+    const roleMatch = ledgerRoleFilter === 'all' || n.role === ledgerRoleFilter;
+    const statusMatch =
+      ledgerStatusFilter === 'all' || n.status === ledgerStatusFilter;
+    return roleMatch && statusMatch;
+  });
+
+  const roleFilters: Array<{ key: RoleType | 'all'; label: string }> = [
+    { key: 'all', label: `全部角色` },
+    { key: 'promotion', label: ROLE_LABELS.promotion },
+    { key: 'business', label: ROLE_LABELS.business },
+    { key: 'fanOperation', label: ROLE_LABELS.fanOperation },
   ];
 
-  const groupedByDate = notes.reduce((groups, note) => {
+  const statusFilters: Array<{ key: NoteStatus | 'all'; label: string }> = [
+    { key: 'all', label: '全部状态' },
+    { key: 'pending', label: NOTE_STATUS_LABELS.pending },
+    { key: 'inProgress', label: NOTE_STATUS_LABELS.inProgress },
+    { key: 'done', label: NOTE_STATUS_LABELS.done },
+    { key: 'reviewed', label: NOTE_STATUS_LABELS.reviewed },
+  ];
+
+  const groupedByDate = filteredNotes.reduce((groups, note) => {
     const date = new Date(note.createdAt).toLocaleDateString('zh-CN', {
       month: 'long',
       day: 'numeric',
@@ -41,29 +75,64 @@ export function LedgerView() {
     }
     groups[date].push(note);
     return groups;
-  }, {} as Record<string, typeof notes>);
+  }, {} as Record<string, typeof filteredNotes>);
+
+  const roleColors: Record<RoleType, string> = {
+    promotion: 'bg-primary/15 text-primary border-primary/30',
+    business: 'bg-warning/15 text-warning border-warning/30',
+    fanOperation: 'bg-positive/15 text-positive border-positive/30',
+  };
 
   return (
     <div className="space-y-3">
-      {/* 状态筛选条 */}
-      <div className="flex items-center gap-1 p-1 bg-surface border border-border rounded-lg overflow-x-auto">
-        <Filter size={12} className="text-text-muted ml-1 shrink-0" />
-        {filters.map((f) => (
-          <button
-            key={f.key}
-            onClick={() => setLedgerStatusFilter(f.key)}
-            className={cn(
-              'shrink-0 px-2 py-1 rounded text-[10px] whitespace-nowrap transition-colors',
-              ledgerStatusFilter === f.key
-                ? f.key === 'all'
-                  ? 'bg-primary/15 text-primary border border-primary/30'
-                  : NOTE_STATUS_COLORS[f.key as NoteStatus] + ' border'
-                : 'text-text-muted hover:text-text-secondary hover:bg-surface-hover'
-            )}
-          >
-            {f.label}
-          </button>
-        ))}
+      {/* 双维度筛选区 */}
+      <div className="space-y-2">
+        {/* 角色筛选 */}
+        <div className="flex items-center gap-1 p-1 bg-surface border border-border rounded-lg overflow-x-auto">
+          <Users size={12} className="text-text-muted ml-1 shrink-0" />
+          {roleFilters.map((f) => (
+            <button
+              key={f.key}
+              onClick={() => setLedgerRoleFilter(f.key)}
+              className={cn(
+                'shrink-0 px-2 py-1 rounded text-[10px] whitespace-nowrap transition-colors border',
+                ledgerRoleFilter === f.key
+                  ? f.key === 'all'
+                    ? 'bg-primary/15 text-primary border-primary/30'
+                    : roleColors[f.key as RoleType]
+                  : 'text-text-muted hover:text-text-secondary hover:bg-surface-hover border-transparent'
+              )}
+            >
+              {f.label} ({roleCounts[f.key]})
+            </button>
+          ))}
+        </div>
+
+        {/* 状态筛选 */}
+        <div className="flex items-center gap-1 p-1 bg-surface border border-border rounded-lg overflow-x-auto">
+          <Filter size={12} className="text-text-muted ml-1 shrink-0" />
+          {statusFilters.map((f) => (
+            <button
+              key={f.key}
+              onClick={() => setLedgerStatusFilter(f.key)}
+              className={cn(
+                'shrink-0 px-2 py-1 rounded text-[10px] whitespace-nowrap transition-colors border',
+                ledgerStatusFilter === f.key
+                  ? f.key === 'all'
+                    ? 'bg-primary/15 text-primary border-primary/30'
+                    : NOTE_STATUS_COLORS[f.key as NoteStatus]
+                  : 'text-text-muted hover:text-text-secondary hover:bg-surface-hover border-transparent'
+              )}
+            >
+              {f.label} ({statusCounts[f.key]})
+            </button>
+          ))}
+        </div>
+
+        {/* 筛选结果统计 */}
+        <div className="text-[10px] text-text-muted px-1">
+          筛选结果：共 {filteredNotes.length} 条 · 按时间倒序
+        </div>
       </div>
 
       {Object.keys(groupedByDate).length > 0 ? (
@@ -101,7 +170,7 @@ export function LedgerView() {
           <FileText size={32} className="opacity-30 mb-2" />
           <p className="text-sm">暂无符合条件的处置记录</p>
           <p className="text-xs mt-1">
-            {ledgerStatusFilter === 'all'
+            {ledgerStatusFilter === 'all' && ledgerRoleFilter === 'all'
               ? '添加批注生成处置台账'
               : '切换筛选条件查看其他记录'}
           </p>

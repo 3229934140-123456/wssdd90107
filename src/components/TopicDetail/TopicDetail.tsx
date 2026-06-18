@@ -2,10 +2,23 @@ import { TopicHeader } from './TopicHeader';
 import { TrajectoryChart } from './TrajectoryChart';
 import { AnalysisCards } from './AnalysisCards';
 import { useAppStore } from '../../store/useAppStore';
-import { Megaphone, MessageSquare, AlertTriangle, TrendingUp, Users } from 'lucide-react';
-import { ROLE_LABELS, NOTE_STATUS_COLORS, NOTE_STATUS_LABELS } from '../../types';
+import {
+  Megaphone,
+  MessageSquare,
+  AlertTriangle,
+  TrendingUp,
+  Users,
+  Sparkles,
+  Clock,
+  CheckCircle2,
+} from 'lucide-react';
+import {
+  ROLE_LABELS,
+  NOTE_STATUS_COLORS,
+  NOTE_STATUS_LABELS,
+} from '../../types';
 import { cn } from '../../lib/utils';
-import type { Note, TrajectoryPoint } from '../../types';
+import type { Note, TrajectoryPoint, HotSearch } from '../../types';
 
 type TimelineEvent =
   | { type: 'node'; data: TrajectoryPoint }
@@ -43,6 +56,160 @@ export function TopicDetail() {
   };
 
   const timeline = getReviewTimeline();
+
+  const generateReviewSummary = () => {
+    if (!topic) return null;
+    const notes = topicNotes;
+    const nodes = topic.trajectory.filter((p) => p.event);
+
+    // 最早风险信号
+    const firstRisk = nodes.find(
+      (p) => p.negativeBinding || p.marketingBurst || p.controlDeformation
+    );
+    const firstSignal = nodes[0];
+
+    // 首次处置
+    const firstAction =
+      notes.length > 0
+        ? [...notes].sort(
+            (a, b) =>
+              new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+          )[0]
+        : null;
+
+    // 状态统计
+    const statusCounts = notes.reduce(
+      (acc, n) => {
+        acc[n.status] = (acc[n.status] || 0) + 1;
+        return acc;
+      },
+      {} as Record<string, number>
+    );
+
+    // 整体处置状态
+    let overallStatus: 'notStarted' | 'inProgress' | 'done' | 'reviewed' =
+      'notStarted';
+    if (notes.length > 0) {
+      if (statusCounts.reviewed && statusCounts.reviewed === notes.length) {
+        overallStatus = 'reviewed';
+      } else if (
+        statusCounts.done ||
+        statusCounts.reviewed ||
+        statusCounts.inProgress
+      ) {
+        overallStatus = 'inProgress';
+      }
+    }
+
+    // 响应速度（首次信号到首次处置的时间差）
+    let responseTimeText = '';
+    if (firstSignal && firstAction) {
+      const diffMs =
+        new Date(firstAction.createdAt).getTime() -
+        new Date(firstSignal.time).getTime();
+      const diffMins = Math.round(diffMs / 60000);
+      if (diffMins < 0) {
+        responseTimeText = '处置记录早于监测信号';
+      } else if (diffMins < 60) {
+        responseTimeText = `${diffMins} 分钟响应`;
+      } else {
+        responseTimeText = `${Math.floor(diffMins / 60)} 小时 ${diffMins % 60} 分钟响应`;
+      }
+    }
+
+    // 参与角色
+    const roles = [...new Set(notes.map((n) => n.role))];
+    const roleNames = roles.map((r) => ROLE_LABELS[r]).join('、');
+
+    // 风险等级判断
+    const isHighRisk = topic.category === 'controversial' && topic.rank <= 15;
+    const riskText = topic.category === 'controversial'
+      ? isHighRisk
+        ? '高风险争议话题'
+        : '中低风险争议'
+      : topic.category === 'positive'
+      ? '正向传播话题'
+      : '竞品动态监测';
+
+    // 组装结论段落
+    const parts: string[] = [];
+
+    if (firstSignal) {
+      const time = new Date(firstSignal.time).toLocaleTimeString('zh-CN', {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      parts.push(
+        `${time} 首次监测到「${firstSignal.event}」，排名第 ${firstSignal.rank} 位。`
+      );
+    }
+
+    if (firstRisk && firstRisk !== firstSignal) {
+      const riskTime = new Date(firstRisk.time).toLocaleTimeString('zh-CN', {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      const signals: string[] = [];
+      if (firstRisk.negativeBinding) signals.push('负面词绑定');
+      if (firstRisk.marketingBurst) signals.push('营销号集中');
+      if (firstRisk.controlDeformation) signals.push('控评词变形');
+      parts.push(
+        `${riskTime} 出现首批伴随信号：${signals.join('、')}，风险等级升级。`
+      );
+    }
+
+    if (firstAction) {
+      const actionTime = new Date(
+        firstAction.createdAt
+      ).toLocaleTimeString('zh-CN', {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      parts.push(
+        `${actionTime} ${ROLE_LABELS[firstAction.role]}（${firstAction.author}）首次介入处置，${responseTimeText}。`
+      );
+    }
+
+    if (notes.length > 0) {
+      const statusParts: string[] = [];
+      if (statusCounts.pending)
+        statusParts.push(`${statusCounts.pending} 项待跟进`);
+      if (statusCounts.inProgress)
+        statusParts.push(`${statusCounts.inProgress} 项处理中`);
+      if (statusCounts.done) statusParts.push(`${statusCounts.done} 项已完成`);
+      if (statusCounts.reviewed)
+        statusParts.push(`${statusCounts.reviewed} 项已复盘`);
+      parts.push(
+        `当前共 ${notes.length} 条处置记录，${roleNames} 协同推进，${statusParts.join('，')}。`
+      );
+    } else {
+      parts.push('暂无团队处置记录，建议尽快介入。');
+    }
+
+    // 最终结论
+    let conclusion = '';
+    if (overallStatus === 'reviewed') {
+      conclusion = '✅ 处置已完成复盘，流程闭环。';
+    } else if (overallStatus === 'inProgress') {
+      conclusion = '⏳ 处置进行中，需持续跟进未完成事项。';
+    } else if (overallStatus === 'notStarted' && topic.category === 'controversial') {
+      conclusion = '⚠️ 争议话题尚未处置，建议立即响应。';
+    } else {
+      conclusion = '📊 话题监测中，持续观察走势。';
+    }
+
+    return {
+      parts,
+      conclusion,
+      riskText,
+      totalNotes: notes.length,
+      responseTimeText,
+      roleNames,
+      overallStatus,
+    };
+  };
+
+  const reviewSummary = generateReviewSummary();
 
   return (
     <div className="h-full flex flex-col bg-background">
@@ -178,6 +345,82 @@ export function TopicDetail() {
                   升榜信号与团队动作合并呈现
                 </span>
               </h3>
+
+              {/* 智能复盘结论 */}
+              {reviewSummary && (
+                <div className="mb-4 p-3 rounded-lg bg-gradient-to-r from-primary/5 to-warning/5 border border-primary/20">
+                  <div className="flex items-center gap-2 mb-2">
+                    <Sparkles size={14} className="text-primary" />
+                    <span className="text-xs font-semibold text-text-primary">
+                      智能复盘结论
+                    </span>
+                    <span
+                      className={cn(
+                        'ml-auto text-[10px] px-2 py-0.5 rounded',
+                        reviewSummary.overallStatus === 'reviewed'
+                          ? 'bg-positive/15 text-positive'
+                          : reviewSummary.overallStatus === 'inProgress'
+                          ? 'bg-warning/15 text-warning'
+                          : 'bg-text-muted/15 text-text-muted'
+                      )}
+                    >
+                      {reviewSummary.riskText}
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5 mb-2">
+                    {reviewSummary.parts.map((p, idx) => (
+                      <p
+                        key={idx}
+                        className="text-xs text-text-secondary leading-relaxed"
+                      >
+                        <span className="text-text-muted mr-1">{idx + 1}.</span>
+                        {p}
+                      </p>
+                    ))}
+                  </div>
+
+                  <div className="pt-2 border-t border-border/60 flex items-center gap-3 flex-wrap">
+                    <div className="flex items-center gap-1 text-[10px] text-text-muted">
+                      <Clock size={10} />
+                      响应速度：
+                      <span className="text-text-secondary font-medium">
+                        {reviewSummary.responseTimeText || '待评估'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1 text-[10px] text-text-muted">
+                      <Users size={10} />
+                      参与角色：
+                      <span className="text-text-secondary font-medium">
+                        {reviewSummary.roleNames || '暂无'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1 text-[10px] text-text-muted">
+                      <CheckCircle2 size={10} />
+                      处置量：
+                      <span className="text-text-secondary font-medium">
+                        {reviewSummary.totalNotes} 条
+                      </span>
+                    </div>
+                  </div>
+
+                  <p
+                    className={cn(
+                      'text-xs font-medium mt-2 pt-2 border-t border-border/60',
+                      reviewSummary.overallStatus === 'reviewed'
+                        ? 'text-positive'
+                        : reviewSummary.overallStatus === 'inProgress'
+                        ? 'text-warning'
+                        : reviewSummary.overallStatus === 'notStarted' &&
+                          topic?.category === 'controversial'
+                        ? 'text-danger'
+                        : 'text-text-secondary'
+                    )}
+                  >
+                    {reviewSummary.conclusion}
+                  </p>
+                </div>
+              )}
 
               {timeline.length > 0 ? (
                 <div className="space-y-3">

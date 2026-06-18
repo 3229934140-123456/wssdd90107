@@ -271,6 +271,7 @@ interface AppState {
   activeRole: RoleType;
   showLedger: boolean;
   ledgerStatusFilter: NoteStatus | 'all';
+  ledgerRoleFilter: RoleType | 'all';
   setArtist: (artist: Artist) => void;
   setSelectedTopicId: (id: string | null) => void;
   addNote: (note: Omit<Note, 'id' | 'createdAt' | 'status' | 'topicKeyword'>) => void;
@@ -278,6 +279,7 @@ interface AppState {
   setActiveRole: (role: RoleType) => void;
   toggleLedger: () => void;
   setLedgerStatusFilter: (s: NoteStatus | 'all') => void;
+  setLedgerRoleFilter: (r: RoleType | 'all') => void;
   getSelectedTopic: () => HotSearch | undefined;
   findTopicByKeyword: (keyword: string) => HotSearch | undefined;
   getNotesByTopic: (topicId: string) => Note[];
@@ -315,6 +317,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   activeRole: 'promotion',
   showLedger: false,
   ledgerStatusFilter: 'all',
+  ledgerRoleFilter: 'all',
 
   setArtist: (artist) => {
     saveToStorage(STORAGE_KEYS.artist, artist);
@@ -358,6 +361,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   toggleLedger: () => set((state) => ({ showLedger: !state.showLedger })),
 
   setLedgerStatusFilter: (s) => set({ ledgerStatusFilter: s }),
+
+  setLedgerRoleFilter: (r) => set({ ledgerRoleFilter: r }),
 
   getSelectedTopic: () => {
     const state = get();
