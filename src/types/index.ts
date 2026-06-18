@@ -40,6 +40,7 @@ export interface NegativeWordInfo {
 
 export interface HotSearch {
   id: string;
+  stableKey: string;
   keyword: string;
   rank: number;
   heat: number;
@@ -64,6 +65,7 @@ export interface Note {
   id: string;
   topicId: string;
   topicKeyword: string;
+  topicStableKey: string;
   role: RoleType;
   author: string;
   content: string;

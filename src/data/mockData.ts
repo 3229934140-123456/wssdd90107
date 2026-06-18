@@ -37,6 +37,7 @@ const generateTrajectory = (
 export const mockHotSearches: HotSearch[] = [
   {
     id: 'hs-001',
+    stableKey: 'pos-0',
     keyword: '林语星 乘风舞台造型',
     rank: 3,
     heat: 876543,
@@ -73,6 +74,7 @@ export const mockHotSearches: HotSearch[] = [
   },
   {
     id: 'hs-002',
+    stableKey: 'pos-1',
     keyword: '林语星 二公第一名',
     rank: 7,
     heat: 654321,
@@ -104,6 +106,7 @@ export const mockHotSearches: HotSearch[] = [
   },
   {
     id: 'hs-003',
+    stableKey: 'pos-2',
     keyword: '林语星 三公路透',
     rank: 15,
     heat: 432100,
@@ -135,6 +138,7 @@ export const mockHotSearches: HotSearch[] = [
   },
   {
     id: 'hs-004',
+    stableKey: 'con-0',
     keyword: '林语星 耍大牌',
     rank: 11,
     heat: 567890,
@@ -166,6 +170,7 @@ export const mockHotSearches: HotSearch[] = [
   },
   {
     id: 'hs-005',
+    stableKey: 'con-1',
     keyword: '林语星 整容传闻',
     rank: 22,
     heat: 345678,
@@ -197,6 +202,7 @@ export const mockHotSearches: HotSearch[] = [
   },
   {
     id: 'hs-006',
+    stableKey: 'comp-0',
     keyword: '苏慕晴 人气断层第一',
     rank: 5,
     heat: 765432,
@@ -235,6 +241,7 @@ export const mockHotSearches: HotSearch[] = [
   },
   {
     id: 'hs-007',
+    stableKey: 'comp-1',
     keyword: '陈墨白 rap炸场',
     rank: 9,
     heat: 598765,
@@ -267,6 +274,7 @@ export const mockHotSearches: HotSearch[] = [
   },
   {
     id: 'hs-008',
+    stableKey: 'comp-2',
     keyword: '周雨薇 时尚资源',
     rank: 18,
     heat: 389012,
@@ -304,6 +312,7 @@ export const mockNotes: Note[] = [
     id: 'note-001',
     topicId: 'hs-004',
     topicKeyword: '林语星 耍大牌',
+    topicStableKey: 'con-0',
     role: 'promotion',
     author: '张颖',
     content: '刚监测到"耍大牌"话题上升很快，已联系工作室核实情况，正在准备澄清声明初稿。',
@@ -315,6 +324,7 @@ export const mockNotes: Note[] = [
     id: 'note-002',
     topicId: 'hs-004',
     topicKeyword: '林语星 耍大牌',
+    topicStableKey: 'con-0',
     role: 'fanOperation',
     author: '小李',
     content: '已通知后援会控评组，引导粉丝用正面话题广场稀释，避免扩大争论。',
@@ -326,6 +336,7 @@ export const mockNotes: Note[] = [
     id: 'note-003',
     topicId: 'hs-004',
     topicKeyword: '林语星 耍大牌',
+    topicStableKey: 'con-0',
     role: 'business',
     author: '王总',
     content: '已通知某珠宝品牌方暂缓明天的官宣物料，等舆情稳定后再排期。',
@@ -337,6 +348,7 @@ export const mockNotes: Note[] = [
     id: 'note-004',
     topicId: 'hs-001',
     topicKeyword: '林语星 乘风舞台造型',
+    topicStableKey: 'pos-0',
     role: 'promotion',
     author: '张颖',
     content: '舞台造型话题热度不错，建议联动造型师发幕后花絮，持续加热。',
@@ -348,6 +360,7 @@ export const mockNotes: Note[] = [
     id: 'note-005',
     topicId: 'hs-001',
     topicKeyword: '林语星 乘风舞台造型',
+    topicStableKey: 'pos-0',
     role: 'fanOperation',
     author: '小李',
     content: '已组织粉丝做数据，控评词效果很好，广场基本被正面内容覆盖。',
@@ -359,6 +372,7 @@ export const mockNotes: Note[] = [
     id: 'note-006',
     topicId: 'hs-006',
     topicKeyword: '苏慕晴 人气断层第一',
+    topicStableKey: 'comp-0',
     role: 'promotion',
     author: '张颖',
     content: '苏慕晴今天营销投放密度很高，建议我们的二公物料提前安排，错开流量高峰。',
@@ -370,6 +384,7 @@ export const mockNotes: Note[] = [
     id: 'note-007',
     topicId: 'hs-004',
     topicKeyword: '林语星 耍大牌',
+    topicStableKey: 'con-0',
     role: 'promotion',
     author: '张颖',
     content: '已拿到完整澄清素材，正在走法务审核，预计一小时后可以发。',

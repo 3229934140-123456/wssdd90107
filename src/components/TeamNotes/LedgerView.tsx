@@ -6,7 +6,7 @@ import {
   NOTE_STATUS_COLORS,
   ROLE_LABELS,
 } from '../../types';
-import type { NoteStatus, RoleType } from '../../types';
+import type { NoteStatus, RoleType, Note } from '../../types';
 import { cn } from '../../lib/utils';
 
 export function LedgerView() {
@@ -25,30 +25,42 @@ export function LedgerView() {
 
   const allNotes = getNotesByTopic(selectedTopicId);
 
-  // 角色维度的各状态数量（不受状态筛选影响）
-  const roleCounts: Record<string, number> = {
-    all: allNotes.length,
-    promotion: allNotes.filter((n) => n.role === 'promotion').length,
-    business: allNotes.filter((n) => n.role === 'business').length,
-    fanOperation: allNotes.filter((n) => n.role === 'fanOperation').length,
-  };
+  // 按当前角色筛选出的中间集合，用于算状态维度的数量
+  const notesFilteredByRole =
+    ledgerRoleFilter === 'all'
+      ? allNotes
+      : allNotes.filter((n) => n.role === ledgerRoleFilter);
 
-  // 状态维度的各状态数量（不受角色筛选影响）
-  const statusCounts: Record<string, number> = {
-    all: allNotes.length,
-    pending: allNotes.filter((n) => n.status === 'pending').length,
-    inProgress: allNotes.filter((n) => n.status === 'inProgress').length,
-    done: allNotes.filter((n) => n.status === 'done').length,
-    reviewed: allNotes.filter((n) => n.status === 'reviewed').length,
-  };
+  // 按当前状态筛选出的中间集合，用于算角色维度的数量
+  const notesFilteredByStatus =
+    ledgerStatusFilter === 'all'
+      ? allNotes
+      : allNotes.filter((n) => n.status === ledgerStatusFilter);
 
-  // 双维度联合筛选
+  // 最终联合筛选结果：同时满足角色和状态
   const filteredNotes = allNotes.filter((n) => {
     const roleMatch = ledgerRoleFilter === 'all' || n.role === ledgerRoleFilter;
     const statusMatch =
       ledgerStatusFilter === 'all' || n.status === ledgerStatusFilter;
     return roleMatch && statusMatch;
   });
+
+  // 角色筛选：数量按状态筛选后的范围计算
+  const roleCounts: Record<string, number> = {
+    all: notesFilteredByStatus.length,
+    promotion: notesFilteredByStatus.filter((n) => n.role === 'promotion').length,
+    business: notesFilteredByStatus.filter((n) => n.role === 'business').length,
+    fanOperation: notesFilteredByStatus.filter((n) => n.role === 'fanOperation').length,
+  };
+
+  // 状态筛选：数量按角色筛选后的范围计算
+  const statusCounts: Record<string, number> = {
+    all: notesFilteredByRole.length,
+    pending: notesFilteredByRole.filter((n) => n.status === 'pending').length,
+    inProgress: notesFilteredByRole.filter((n) => n.status === 'inProgress').length,
+    done: notesFilteredByRole.filter((n) => n.status === 'done').length,
+    reviewed: notesFilteredByRole.filter((n) => n.status === 'reviewed').length,
+  };
 
   const roleFilters: Array<{ key: RoleType | 'all'; label: string }> = [
     { key: 'all', label: `全部角色` },
@@ -75,7 +87,7 @@ export function LedgerView() {
     }
     groups[date].push(note);
     return groups;
-  }, {} as Record<string, typeof filteredNotes>);
+  }, {} as Record<string, Note[]>);
 
   const roleColors: Record<RoleType, string> = {
     promotion: 'bg-primary/15 text-primary border-primary/30',
@@ -132,6 +144,12 @@ export function LedgerView() {
         {/* 筛选结果统计 */}
         <div className="text-[10px] text-text-muted px-1">
           筛选结果：共 {filteredNotes.length} 条 · 按时间倒序
+          {ledgerRoleFilter !== 'all' && (
+            <> · 角色：{ROLE_LABELS[ledgerRoleFilter as RoleType]}</>
+          )}
+          {ledgerStatusFilter !== 'all' && (
+            <> · 状态：{NOTE_STATUS_LABELS[ledgerStatusFilter as NoteStatus]}</>
+          )}
         </div>
       </div>
 
@@ -145,7 +163,7 @@ export function LedgerView() {
             </div>
 
             <div className="ml-4 space-y-2 border-l-2 border-border pl-4">
-              {dayNotes.map((note, idx) => (
+              {dayNotes.map((note) => (
                 <div key={note.id} className="relative">
                   <div
                     className={cn(

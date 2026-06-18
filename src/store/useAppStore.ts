@@ -122,8 +122,10 @@ const generateHotSearchesForArtist = (artist: Artist): HotSearch[] => {
     const rank = randInt(2, 25);
     const trajectory = generateTrajectory(randInt(35, 50), rank, randInt(1, 3), false);
     const peakRank = Math.min(...trajectory.map((p) => p.rank));
+    const stableKey = `pos-${idx}`;
     return {
       id: `hs-pos-${primaryName}-${idx}`,
+      stableKey,
       keyword,
       rank,
       heat: trajectory[trajectory.length - 1].heat,
@@ -172,8 +174,10 @@ const generateHotSearchesForArtist = (artist: Artist): HotSearch[] => {
     const rank = randInt(8, 30);
     const trajectory = generateTrajectory(randInt(40, 50), rank, randInt(2, 4), true);
     const peakRank = Math.min(...trajectory.map((p) => p.rank));
+    const stableKey = `con-${idx}`;
     return {
       id: `hs-con-${primaryName}-${idx}`,
+      stableKey,
       keyword,
       rank,
       heat: trajectory[trajectory.length - 1].heat,
@@ -221,8 +225,10 @@ const generateHotSearchesForArtist = (artist: Artist): HotSearch[] => {
       const rank = randInt(3, 28);
       const trajectory = generateTrajectory(randInt(30, 48), rank, randInt(2, 4), false);
       const peakRank = Math.min(...trajectory.map((p) => p.rank));
+      const stableKey = `comp-${idx}`;
       return {
         id: `hs-comp-${comp}-${idx}`,
+        stableKey,
         keyword,
         rank,
         heat: trajectory[trajectory.length - 1].heat,
@@ -270,14 +276,17 @@ interface AppState {
   notes: Note[];
   activeRole: RoleType;
   showLedger: boolean;
+  showHandover: boolean;
   ledgerStatusFilter: NoteStatus | 'all';
   ledgerRoleFilter: RoleType | 'all';
   setArtist: (artist: Artist) => void;
   setSelectedTopicId: (id: string | null) => void;
-  addNote: (note: Omit<Note, 'id' | 'createdAt' | 'status' | 'topicKeyword'>) => void;
+  addNote: (note: Omit<Note, 'id' | 'createdAt' | 'status' | 'topicKeyword' | 'topicStableKey'>) => void;
   updateNoteStatus: (noteId: string, status: NoteStatus) => void;
   setActiveRole: (role: RoleType) => void;
   toggleLedger: () => void;
+  setShowLedger: (v: boolean) => void;
+  setShowHandover: (v: boolean) => void;
   setLedgerStatusFilter: (s: NoteStatus | 'all') => void;
   setLedgerRoleFilter: (r: RoleType | 'all') => void;
   getSelectedTopic: () => HotSearch | undefined;
@@ -291,6 +300,7 @@ const normalizeNotes = (notes: Note[]): Note[] =>
   notes.map((n) => ({
     status: 'pending' as NoteStatus,
     topicKeyword: n.topicKeyword || '',
+    topicStableKey: n.topicStableKey || '',
     ...n,
   }));
 
@@ -303,7 +313,10 @@ const pickFirstTopic = (hotSearches: HotSearch[], notes: Note[]): string | null 
     const latestNote = [...notes].sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     )[0];
-    const match = hotSearches.find((hs) => hs.keyword === latestNote.topicKeyword);
+    // 三重匹配：优先 stableKey，其次 keyword
+    const match =
+      hotSearches.find((hs) => hs.stableKey === latestNote.topicStableKey) ||
+      hotSearches.find((hs) => hs.keyword === latestNote.topicKeyword);
     if (match) return match.id;
   }
   return hotSearches[0]?.id || null;
@@ -316,6 +329,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   notes: initialNotes,
   activeRole: 'promotion',
   showLedger: false,
+  showHandover: false,
   ledgerStatusFilter: 'all',
   ledgerRoleFilter: 'all',
 
@@ -334,10 +348,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   addNote: (note) => {
     const selected = get().getSelectedTopic();
     const topicKeyword = selected?.keyword || '';
+    const topicStableKey = selected?.stableKey || '';
     const newNotes = [
       {
         ...note,
         topicKeyword,
+        topicStableKey,
         status: 'pending' as NoteStatus,
         id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         createdAt: new Date().toISOString(),
@@ -360,6 +376,10 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   toggleLedger: () => set((state) => ({ showLedger: !state.showLedger })),
 
+  setShowLedger: (v) => set({ showLedger: v, showHandover: v ? false : get().showHandover }),
+
+  setShowHandover: (v) => set({ showHandover: v, showLedger: v ? false : get().showLedger }),
+
   setLedgerStatusFilter: (s) => set({ ledgerStatusFilter: s }),
 
   setLedgerRoleFilter: (r) => set({ ledgerRoleFilter: r }),
@@ -377,7 +397,12 @@ export const useAppStore = create<AppState>((set, get) => ({
     const state = get();
     const topic = state.hotSearches.find((hs) => hs.id === topicId);
     return state.notes
-      .filter((n) => n.topicId === topicId || (topic && n.topicKeyword === topic.keyword))
+      .filter(
+        (n) =>
+          n.topicId === topicId ||
+          (topic && n.topicKeyword === topic.keyword) ||
+          (topic && n.topicStableKey === topic.stableKey)
+      )
       .sort(
         (a, b) =>
           new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
@@ -390,7 +415,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     return state.notes
       .filter(
         (n) =>
-          (n.topicId === topicId || (topic && n.topicKeyword === topic.keyword)) &&
+          (n.topicId === topicId ||
+            (topic && n.topicKeyword === topic.keyword) ||
+            (topic && n.topicStableKey === topic.stableKey)) &&
           n.role === role
       )
       .sort(

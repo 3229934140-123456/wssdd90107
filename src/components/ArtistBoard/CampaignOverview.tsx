@@ -7,6 +7,7 @@ import {
   Flame,
   ClipboardList,
   Clock,
+  UserX,
 } from 'lucide-react';
 import type { HotSearch, Note } from '../../types';
 import { NOTE_STATUS_LABELS, NOTE_STATUS_COLORS, ROLE_LABELS } from '../../types';
@@ -47,13 +48,30 @@ interface TodoItem {
   notes: Note[];
   pendingCount: number;
   inProgressCount: number;
-  topStatus: 'pending' | 'inProgress';
+  topStatus: 'pending' | 'inProgress' | 'unassigned';
   topAuthor: string;
   topRole: string;
+  hasAnyAction: boolean;
 }
 
+// 判断是否为经纪人需要盯的高风险话题
+const isHighRisk = (hs: HotSearch): boolean => {
+  if (hs.category === 'controversial') {
+    return hs.riskLevel === 'high' || hs.rank <= 20;
+  }
+  if (hs.category === 'competitor') {
+    return hs.rank <= 10;
+  }
+  return false;
+};
+
 export function CampaignOverview() {
-  const { hotSearches, setSelectedTopicId, notes } = useAppStore();
+  const {
+    hotSearches,
+    setSelectedTopicId,
+    notes,
+    setShowLedger,
+  } = useAppStore();
 
   const getCategoryData = (cat: keyof typeof categoryConfig) => {
     const list = hotSearches.filter((hs) => hs.category === cat);
@@ -64,13 +82,24 @@ export function CampaignOverview() {
     return { count: list.length, topRisk };
   };
 
-  // 聚合待办事项：有 pending 或 inProgress 批注的话题
+  // 聚合待办事项：高风险话题（含未处置的）
   const getTodoItems = (): TodoItem[] => {
     const topicNoteMap = new Map<string, Note[]>();
+
+    // 先把高风险话题都加进去（即使没有批注）
+    hotSearches
+      .filter((hs) => isHighRisk(hs))
+      .forEach((hs) => {
+        topicNoteMap.set(hs.id, []);
+      });
+
+    // 再把未完成的批注对应话题加进去（覆盖/合并）
     notes.forEach((n) => {
       if (n.status === 'pending' || n.status === 'inProgress') {
-        // 通过 topicKeyword 找对应热搜
-        const topic = hotSearches.find((hs) => hs.keyword === n.topicKeyword);
+        const topic =
+          hotSearches.find((hs) => hs.stableKey === n.topicStableKey) ||
+          hotSearches.find((hs) => hs.keyword === n.topicKeyword) ||
+          hotSearches.find((hs) => hs.id === n.topicId);
         if (topic) {
           if (!topicNoteMap.has(topic.id)) {
             topicNoteMap.set(topic.id, []);
@@ -84,33 +113,49 @@ export function CampaignOverview() {
     topicNoteMap.forEach((topicNotes, topicId) => {
       const topic = hotSearches.find((h) => h.id === topicId);
       if (!topic) return;
+      // 只保留高风险或者有未完成批注的
+      if (!isHighRisk(topic) && topicNotes.length === 0) return;
 
       const pendingNotes = topicNotes.filter((n) => n.status === 'pending');
       const inProgressNotes = topicNotes.filter((n) => n.status === 'inProgress');
+      const hasAnyAction = topicNotes.length > 0;
 
-      const sortedNotes = [...topicNotes].sort(
-        (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-      );
-      const topNote = sortedNotes[0];
+      let topStatus: 'pending' | 'inProgress' | 'unassigned' = 'unassigned';
+      let topAuthor = '待分配';
+      let topRole = '';
+
+      if (hasAnyAction) {
+        const sortedNotes = [...topicNotes].sort(
+          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        );
+        const topNote = sortedNotes[0];
+        topStatus = inProgressNotes.length > 0 ? 'inProgress' : 'pending';
+        topAuthor = topNote.author;
+        topRole = topNote.role;
+      }
 
       items.push({
         topic,
         notes: topicNotes,
         pendingCount: pendingNotes.length,
         inProgressCount: inProgressNotes.length,
-        topStatus: inProgressNotes.length > 0 ? 'inProgress' : 'pending',
-        topAuthor: topNote.author,
-        topRole: topNote.role,
+        topStatus,
+        topAuthor,
+        topRole,
+        hasAnyAction,
       });
     });
 
-    // 排序：争议 > 竞品 > 正向，同类别按排名升序
     const priority: Record<string, number> = {
       controversial: 0,
       competitor: 1,
       positive: 2,
     };
     return items.sort((a, b) => {
+      if (a.topStatus !== b.topStatus) {
+        const sp: Record<string, number> = { unassigned: 0, pending: 1, inProgress: 2 };
+        return sp[a.topStatus] - sp[b.topStatus];
+      }
       const catDiff = priority[a.topic.category] - priority[b.topic.category];
       if (catDiff !== 0) return catDiff;
       return a.topic.rank - b.topic.rank;
@@ -124,6 +169,7 @@ export function CampaignOverview() {
 
   const handleJump = (hs: HotSearch) => {
     setSelectedTopicId(hs.id);
+    setShowLedger(true);
   };
 
   const renderCard = (
@@ -181,7 +227,11 @@ export function CampaignOverview() {
 
   const total = positive.count + controversial.count + competitor.count;
   const hasUnresolved = controversial.count > 0;
-  const totalTodo = todoItems.reduce((sum, t) => sum + t.pendingCount + t.inProgressCount, 0);
+  const totalTodo = todoItems.reduce(
+    (sum, t) => sum + t.pendingCount + t.inProgressCount,
+    0
+  );
+  const unassignedCount = todoItems.filter((t) => t.topStatus === 'unassigned').length;
 
   return (
     <div className="bg-surface border border-border rounded-xl p-3 space-y-3">
@@ -213,9 +263,14 @@ export function CampaignOverview() {
             <span className="text-[10px] text-text-muted">
               {todoItems.length} 个话题 · {totalTodo} 项待处理
             </span>
+            {unassignedCount > 0 && (
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-danger/10 text-danger border border-danger/30 ml-auto">
+                {unassignedCount} 个无人跟进
+              </span>
+            )}
           </div>
 
-          <div className="space-y-1.5 max-h-[140px] overflow-y-auto pr-1">
+          <div className="space-y-1.5 max-h-[180px] overflow-y-auto pr-1">
             {todoItems.map((item) => {
               const cfg = categoryConfig[item.topic.category];
               return (
@@ -230,10 +285,14 @@ export function CampaignOverview() {
                   <div
                     className={cn(
                       'w-6 h-6 rounded-full flex items-center justify-center shrink-0',
-                      cfg.bg
+                      item.topStatus === 'unassigned' ? 'bg-danger/15' : cfg.bg
                     )}
                   >
-                    <Clock size={10} className={cfg.text} />
+                    {item.topStatus === 'unassigned' ? (
+                      <UserX size={10} className="text-danger" />
+                    ) : (
+                      <Clock size={10} className={cfg.text} />
+                    )}
                   </div>
 
                   <div className="flex-1 min-w-0">
@@ -245,32 +304,49 @@ export function CampaignOverview() {
                         Top{item.topic.rank}
                       </span>
                       <span className="text-[9px] text-text-muted">·</span>
-                      <span className="text-[9px] text-text-muted">
-                        {ROLE_LABELS[item.topRole as keyof typeof ROLE_LABELS]} · {item.topAuthor}
-                      </span>
+                      {item.hasAnyAction ? (
+                        <span className="text-[9px] text-text-muted">
+                          {item.topRole
+                            ? ROLE_LABELS[item.topRole as keyof typeof ROLE_LABELS]
+                            : ''}{' '}
+                          · {item.topAuthor}
+                        </span>
+                      ) : (
+                        <span className="text-[9px] text-danger font-medium">
+                          ⚠️ 暂无负责人
+                        </span>
+                      )}
                     </div>
                   </div>
 
                   <div className="flex flex-col items-end gap-1">
-                    {item.inProgressCount > 0 && (
-                      <span
-                        className={cn(
-                          'text-[9px] px-1.5 py-0.5 rounded border',
-                          NOTE_STATUS_COLORS.inProgress
-                        )}
-                      >
-                        处理中 {item.inProgressCount}
+                    {item.topStatus === 'unassigned' ? (
+                      <span className="text-[9px] px-1.5 py-0.5 rounded border bg-danger/10 text-danger border-danger/30">
+                        待分配
                       </span>
-                    )}
-                    {item.pendingCount > 0 && (
-                      <span
-                        className={cn(
-                          'text-[9px] px-1.5 py-0.5 rounded border',
-                          NOTE_STATUS_COLORS.pending
+                    ) : (
+                      <>
+                        {item.inProgressCount > 0 && (
+                          <span
+                            className={cn(
+                              'text-[9px] px-1.5 py-0.5 rounded border',
+                              NOTE_STATUS_COLORS.inProgress
+                            )}
+                          >
+                            {NOTE_STATUS_LABELS.inProgress} {item.inProgressCount}
+                          </span>
                         )}
-                      >
-                        待跟进 {item.pendingCount}
-                      </span>
+                        {item.pendingCount > 0 && (
+                          <span
+                            className={cn(
+                              'text-[9px] px-1.5 py-0.5 rounded border',
+                              NOTE_STATUS_COLORS.pending
+                            )}
+                          >
+                            {NOTE_STATUS_LABELS.pending} {item.pendingCount}
+                          </span>
+                        )}
+                      </>
                     )}
                   </div>
 
