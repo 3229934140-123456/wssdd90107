@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Artist, HotSearch, Note, RoleType, TrajectoryPoint } from '../types';
+import type { Artist, HotSearch, Note, NoteStatus, RoleType, TrajectoryPoint } from '../types';
 import { mockArtist, mockNotes } from '../data/mockData';
 
 const STORAGE_KEYS = {
@@ -123,11 +123,11 @@ const generateHotSearchesForArtist = (artist: Artist): HotSearch[] => {
     const trajectory = generateTrajectory(randInt(35, 50), rank, randInt(1, 3), false);
     const peakRank = Math.min(...trajectory.map((p) => p.rank));
     return {
-      id: `hs-pos-${Date.now()}-${idx}`,
+      id: `hs-pos-${primaryName}-${idx}`,
       keyword,
       rank,
       heat: trajectory[trajectory.length - 1].heat,
-      trend: (pickOne(['up', 'up', 'stable']) as 'up' | 'stable'),
+      trend: pickOne(['up', 'up', 'stable']) as 'up' | 'stable',
       category: 'positive' as const,
       artistId: artist.id,
       isMarketing: Math.random() > 0.4,
@@ -173,11 +173,11 @@ const generateHotSearchesForArtist = (artist: Artist): HotSearch[] => {
     const trajectory = generateTrajectory(randInt(40, 50), rank, randInt(2, 4), true);
     const peakRank = Math.min(...trajectory.map((p) => p.rank));
     return {
-      id: `hs-con-${Date.now()}-${idx}`,
+      id: `hs-con-${primaryName}-${idx}`,
       keyword,
       rank,
       heat: trajectory[trajectory.length - 1].heat,
-      trend: (pickOne(['up', 'stable']) as 'up' | 'stable'),
+      trend: pickOne(['up', 'stable']) as 'up' | 'stable',
       category: 'controversial' as const,
       artistId: artist.id,
       isMarketing: Math.random() > 0.7,
@@ -222,7 +222,7 @@ const generateHotSearchesForArtist = (artist: Artist): HotSearch[] => {
       const trajectory = generateTrajectory(randInt(30, 48), rank, randInt(2, 4), false);
       const peakRank = Math.min(...trajectory.map((p) => p.rank));
       return {
-        id: `hs-comp-${Date.now()}-${idx}`,
+        id: `hs-comp-${comp}-${idx}`,
         keyword,
         rank,
         heat: trajectory[trajectory.length - 1].heat,
@@ -270,28 +270,51 @@ interface AppState {
   notes: Note[];
   activeRole: RoleType;
   showLedger: boolean;
+  ledgerStatusFilter: NoteStatus | 'all';
   setArtist: (artist: Artist) => void;
   setSelectedTopicId: (id: string | null) => void;
-  addNote: (note: Omit<Note, 'id' | 'createdAt'>) => void;
+  addNote: (note: Omit<Note, 'id' | 'createdAt' | 'status' | 'topicKeyword'>) => void;
+  updateNoteStatus: (noteId: string, status: NoteStatus) => void;
   setActiveRole: (role: RoleType) => void;
   toggleLedger: () => void;
+  setLedgerStatusFilter: (s: NoteStatus | 'all') => void;
   getSelectedTopic: () => HotSearch | undefined;
+  findTopicByKeyword: (keyword: string) => HotSearch | undefined;
   getNotesByTopic: (topicId: string) => Note[];
   getNotesByRole: (topicId: string, role: RoleType) => Note[];
   updateArtistInfo: (updates: Partial<Artist>) => void;
 }
 
+const normalizeNotes = (notes: Note[]): Note[] =>
+  notes.map((n) => ({
+    status: 'pending' as NoteStatus,
+    topicKeyword: n.topicKeyword || '',
+    ...n,
+  }));
+
 const initialArtist: Artist = loadFromStorage(STORAGE_KEYS.artist, mockArtist);
-const initialNotes: Note[] = loadFromStorage(STORAGE_KEYS.notes, mockNotes);
+const initialNotes: Note[] = normalizeNotes(loadFromStorage(STORAGE_KEYS.notes, mockNotes));
 const initialHotSearches = generateHotSearchesForArtist(initialArtist);
+
+const pickFirstTopic = (hotSearches: HotSearch[], notes: Note[]): string | null => {
+  if (notes.length > 0) {
+    const latestNote = [...notes].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    )[0];
+    const match = hotSearches.find((hs) => hs.keyword === latestNote.topicKeyword);
+    if (match) return match.id;
+  }
+  return hotSearches[0]?.id || null;
+};
 
 export const useAppStore = create<AppState>((set, get) => ({
   artist: initialArtist,
   hotSearches: initialHotSearches,
-  selectedTopicId: initialHotSearches[0]?.id || null,
+  selectedTopicId: pickFirstTopic(initialHotSearches, initialNotes),
   notes: initialNotes,
   activeRole: 'promotion',
   showLedger: false,
+  ledgerStatusFilter: 'all',
 
   setArtist: (artist) => {
     saveToStorage(STORAGE_KEYS.artist, artist);
@@ -299,16 +322,20 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({
       artist,
       hotSearches: newHotSearches,
-      selectedTopicId: newHotSearches[0]?.id || null,
+      selectedTopicId: pickFirstTopic(newHotSearches, get().notes),
     });
   },
 
   setSelectedTopicId: (id) => set({ selectedTopicId: id }),
 
   addNote: (note) => {
+    const selected = get().getSelectedTopic();
+    const topicKeyword = selected?.keyword || '';
     const newNotes = [
       {
         ...note,
+        topicKeyword,
+        status: 'pending' as NoteStatus,
         id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         createdAt: new Date().toISOString(),
       },
@@ -318,19 +345,34 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ notes: newNotes });
   },
 
+  updateNoteStatus: (noteId, status) => {
+    const newNotes = get().notes.map((n) =>
+      n.id === noteId ? { ...n, status } : n
+    );
+    saveToStorage(STORAGE_KEYS.notes, newNotes);
+    set({ notes: newNotes });
+  },
+
   setActiveRole: (role) => set({ activeRole: role }),
 
   toggleLedger: () => set((state) => ({ showLedger: !state.showLedger })),
+
+  setLedgerStatusFilter: (s) => set({ ledgerStatusFilter: s }),
 
   getSelectedTopic: () => {
     const state = get();
     return state.hotSearches.find((hs) => hs.id === state.selectedTopicId);
   },
 
+  findTopicByKeyword: (keyword) => {
+    return get().hotSearches.find((hs) => hs.keyword === keyword);
+  },
+
   getNotesByTopic: (topicId) => {
     const state = get();
+    const topic = state.hotSearches.find((hs) => hs.id === topicId);
     return state.notes
-      .filter((n) => n.topicId === topicId)
+      .filter((n) => n.topicId === topicId || (topic && n.topicKeyword === topic.keyword))
       .sort(
         (a, b) =>
           new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
@@ -339,8 +381,13 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   getNotesByRole: (topicId, role) => {
     const state = get();
+    const topic = state.hotSearches.find((hs) => hs.id === topicId);
     return state.notes
-      .filter((n) => n.topicId === topicId && n.role === role)
+      .filter(
+        (n) =>
+          (n.topicId === topicId || (topic && n.topicKeyword === topic.keyword)) &&
+          n.role === role
+      )
       .sort(
         (a, b) =>
           new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
@@ -354,7 +401,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({
       artist: newArtist,
       hotSearches: newHotSearches,
-      selectedTopicId: newHotSearches[0]?.id || null,
+      selectedTopicId: pickFirstTopic(newHotSearches, get().notes),
     });
   },
 }));

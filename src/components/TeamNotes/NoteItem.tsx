@@ -1,6 +1,8 @@
-import { Clock } from 'lucide-react';
-import type { Note } from '../../types';
-import { ROLE_LABELS } from '../../types';
+import { useState } from 'react';
+import { Clock, ChevronDown, Check } from 'lucide-react';
+import type { Note, NoteStatus } from '../../types';
+import { ROLE_LABELS, NOTE_STATUS_LABELS, NOTE_STATUS_COLORS } from '../../types';
+import { useAppStore } from '../../store/useAppStore';
 import { cn } from '../../lib/utils';
 
 interface NoteItemProps {
@@ -20,7 +22,12 @@ const roleAvatarColors = {
   fanOperation: 'from-positive to-emerald-400',
 };
 
+const statusOrder: NoteStatus[] = ['pending', 'inProgress', 'done', 'reviewed'];
+
 export function NoteItem({ note, showRole = false }: NoteItemProps) {
+  const { updateNoteStatus } = useAppStore();
+  const [showDropdown, setShowDropdown] = useState(false);
+
   const formatTime = (isoString: string) => {
     const date = new Date(isoString);
     const now = new Date();
@@ -41,7 +48,7 @@ export function NoteItem({ note, showRole = false }: NoteItemProps) {
   };
 
   return (
-    <div className="bg-surface border border-border rounded-lg p-3 animate-float-up">
+    <div className="bg-surface border border-border rounded-lg p-3 animate-float-up relative">
       <div className="flex items-start gap-3">
         <div
           className={cn(
@@ -53,7 +60,7 @@ export function NoteItem({ note, showRole = false }: NoteItemProps) {
         </div>
 
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex items-center gap-2 mb-1 flex-wrap">
             <span className="text-sm font-medium text-text-primary">{note.author}</span>
             {showRole && (
               <span
@@ -65,6 +72,50 @@ export function NoteItem({ note, showRole = false }: NoteItemProps) {
                 {ROLE_LABELS[note.role]}
               </span>
             )}
+
+            {/* 状态选择器 */}
+            <div className="relative">
+              <button
+                onClick={() => setShowDropdown(!showDropdown)}
+                className={cn(
+                  'inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded border transition-colors',
+                  NOTE_STATUS_COLORS[note.status]
+                )}
+              >
+                {NOTE_STATUS_LABELS[note.status]}
+                <ChevronDown size={10} />
+              </button>
+
+              {showDropdown && (
+                <>
+                  <div
+                    className="fixed inset-0 z-10"
+                    onClick={() => setShowDropdown(false)}
+                  />
+                  <div className="absolute right-0 top-6 z-20 bg-surface border border-border rounded-lg shadow-xl overflow-hidden min-w-[110px]">
+                    {statusOrder.map((s) => (
+                      <button
+                        key={s}
+                        onClick={() => {
+                          updateNoteStatus(note.id, s);
+                          setShowDropdown(false);
+                        }}
+                        className={cn(
+                          'w-full flex items-center justify-between px-3 py-1.5 text-xs transition-colors',
+                          note.status === s
+                            ? 'bg-primary/10 text-primary'
+                            : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'
+                        )}
+                      >
+                        <span>{NOTE_STATUS_LABELS[s]}</span>
+                        {note.status === s && <Check size={12} />}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+
             <span className="ml-auto text-xs text-text-muted flex items-center gap-1">
               <Clock size={10} />
               {formatTime(note.createdAt)}

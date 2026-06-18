@@ -58,21 +58,38 @@ export interface HotSearch {
 }
 
 export type RoleType = 'promotion' | 'business' | 'fanOperation';
+export type NoteStatus = 'pending' | 'inProgress' | 'done' | 'reviewed';
 
 export interface Note {
   id: string;
   topicId: string;
+  topicKeyword: string;
   role: RoleType;
   author: string;
   content: string;
   actionTags: string[];
   createdAt: string;
+  status: NoteStatus;
 }
 
 export const ROLE_LABELS: Record<RoleType, string> = {
   promotion: '宣传',
   business: '商务',
   fanOperation: '粉丝运营',
+};
+
+export const NOTE_STATUS_LABELS: Record<NoteStatus, string> = {
+  pending: '待跟进',
+  inProgress: '处理中',
+  done: '已处理',
+  reviewed: '已复盘',
+};
+
+export const NOTE_STATUS_COLORS: Record<NoteStatus, string> = {
+  pending: 'bg-text-muted/20 text-text-muted border-text-muted/30',
+  inProgress: 'bg-warning/15 text-warning border-warning/30',
+  done: 'bg-positive/15 text-positive border-positive/30',
+  reviewed: 'bg-primary/15 text-primary border-primary/30',
 };
 
 export const ACTION_TAGS = [

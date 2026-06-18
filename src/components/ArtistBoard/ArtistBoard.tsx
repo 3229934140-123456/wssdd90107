@@ -1,5 +1,6 @@
 import { useAppStore } from '../../store/useAppStore';
 import { ArtistInfo } from './ArtistInfo';
+import { CampaignOverview } from './CampaignOverview';
 import { HotSearchGroup } from './HotSearchGroup';
 
 export function ArtistBoard() {
@@ -20,6 +21,8 @@ export function ArtistBoard() {
 
       <div className="flex-1 min-h-0 flex flex-col p-3 gap-3 overflow-hidden">
         <ArtistInfo />
+
+        <CampaignOverview />
 
         <div className="flex-1 min-h-0 flex gap-3">
           <HotSearchGroup
