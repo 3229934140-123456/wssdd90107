@@ -13,6 +13,9 @@ export interface TrajectoryPoint {
   rank: number;
   heat: number;
   event?: string;
+  marketingBurst?: boolean;
+  controlDeformation?: boolean;
+  negativeBinding?: boolean;
 }
 
 export interface MarketingInfo {

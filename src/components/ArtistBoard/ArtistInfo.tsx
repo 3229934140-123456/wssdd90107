@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { User, Edit2, X, Check, Tag, Users, Tv } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { cn } from '../../lib/utils';
@@ -14,13 +14,34 @@ export function ArtistInfo() {
     currentShow: artist.currentShow,
   });
 
+  useEffect(() => {
+    if (isEditing) {
+      setEditData({
+        name: artist.name,
+        aliases: artist.aliases.join('、'),
+        fanAbbr: artist.fanAbbr.join('、'),
+        competitors: artist.competitors.join('、'),
+        currentShow: artist.currentShow,
+      });
+    }
+  }, [isEditing, artist.id, artist.name]);
+
   const handleSave = () => {
     updateArtistInfo({
-      name: editData.name,
-      aliases: editData.aliases.split(/[、,，]/).map((s) => s.trim()).filter(Boolean),
-      fanAbbr: editData.fanAbbr.split(/[、,，]/).map((s) => s.trim()).filter(Boolean),
-      competitors: editData.competitors.split(/[、,，]/).map((s) => s.trim()).filter(Boolean),
-      currentShow: editData.currentShow,
+      name: editData.name.trim() || artist.name,
+      aliases: editData.aliases
+        .split(/[、,，]/)
+        .map((s) => s.trim())
+        .filter(Boolean),
+      fanAbbr: editData.fanAbbr
+        .split(/[、,，]/)
+        .map((s) => s.trim())
+        .filter(Boolean),
+      competitors: editData.competitors
+        .split(/[、,，]/)
+        .map((s) => s.trim())
+        .filter(Boolean),
+      currentShow: editData.currentShow.trim() || artist.currentShow,
     });
     setIsEditing(false);
   };
@@ -63,55 +84,80 @@ export function ArtistInfo() {
 
           <div className="space-y-2">
             <div>
-              <label className="text-xs text-text-muted block mb-1">艺人姓名</label>
+              <label className="text-xs text-text-muted block mb-1">
+                艺人姓名
+              </label>
               <input
                 type="text"
                 value={editData.name}
-                onChange={(e) => setEditData({ ...editData, name: e.target.value })}
+                onChange={(e) =>
+                  setEditData({ ...editData, name: e.target.value })
+                }
                 className="w-full bg-background border border-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-primary transition-colors"
               />
             </div>
 
             <div>
-              <label className="text-xs text-text-muted block mb-1">别名（用顿号分隔）</label>
+              <label className="text-xs text-text-muted block mb-1">
+                别名（用顿号分隔）
+              </label>
               <input
                 type="text"
                 value={editData.aliases}
-                onChange={(e) => setEditData({ ...editData, aliases: e.target.value })}
+                onChange={(e) =>
+                  setEditData({ ...editData, aliases: e.target.value })
+                }
                 className="w-full bg-background border border-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-primary transition-colors"
               />
             </div>
 
             <div>
-              <label className="text-xs text-text-muted block mb-1">粉丝缩写（用顿号分隔）</label>
+              <label className="text-xs text-text-muted block mb-1">
+                粉丝缩写（用顿号分隔）
+              </label>
               <input
                 type="text"
                 value={editData.fanAbbr}
-                onChange={(e) => setEditData({ ...editData, fanAbbr: e.target.value })}
+                onChange={(e) =>
+                  setEditData({ ...editData, fanAbbr: e.target.value })
+                }
                 className="w-full bg-background border border-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-primary transition-colors"
               />
             </div>
 
             <div>
-              <label className="text-xs text-text-muted block mb-1">竞品艺人（用顿号分隔）</label>
+              <label className="text-xs text-text-muted block mb-1">
+                竞品艺人（用顿号分隔）
+              </label>
               <input
                 type="text"
                 value={editData.competitors}
-                onChange={(e) => setEditData({ ...editData, competitors: e.target.value })}
+                onChange={(e) =>
+                  setEditData({ ...editData, competitors: e.target.value })
+                }
                 className="w-full bg-background border border-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-primary transition-colors"
               />
             </div>
 
             <div>
-              <label className="text-xs text-text-muted block mb-1">在播节目</label>
+              <label className="text-xs text-text-muted block mb-1">
+                在播节目
+              </label>
               <input
                 type="text"
                 value={editData.currentShow}
-                onChange={(e) => setEditData({ ...editData, currentShow: e.target.value })}
+                onChange={(e) =>
+                  setEditData({ ...editData, currentShow: e.target.value })
+                }
                 className="w-full bg-background border border-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-primary transition-colors"
+                placeholder="如：《乘风而上的她》"
               />
             </div>
           </div>
+
+          <p className="text-[10px] text-text-muted pt-1 border-t border-border">
+            保存后，热搜分组和话题详情将根据新资料重新生成
+          </p>
         </div>
       ) : (
         <div className="flex items-start gap-4">
@@ -121,10 +167,13 @@ export function ArtistInfo() {
 
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-1">
-              <h2 className="text-lg font-bold text-text-primary">{artist.name}</h2>
+              <h2 className="text-lg font-bold text-text-primary">
+                {artist.name}
+              </h2>
               <button
                 onClick={() => setIsEditing(true)}
                 className="p-1 rounded text-text-muted hover:text-primary hover:bg-primary/10 transition-colors"
+                title="编辑艺人信息"
               >
                 <Edit2 size={14} />
               </button>
@@ -148,16 +197,26 @@ export function ArtistInfo() {
                   {abbr}
                 </span>
               ))}
+              {artist.aliases.length === 0 && artist.fanAbbr.length === 0 && (
+                <span className="text-xs text-text-muted">暂无别名和缩写，点击右上角编辑</span>
+              )}
             </div>
 
             <div className="flex items-center gap-3 text-xs text-text-secondary">
-              <span className="inline-flex items-center gap-1">
-                <Tv size={12} className="text-primary" />
-                {artist.currentShow}
-              </span>
+              {artist.currentShow && (
+                <span className="inline-flex items-center gap-1">
+                  <Tv size={12} className="text-primary" />
+                  {artist.currentShow}
+                </span>
+              )}
               <span className="inline-flex items-center gap-1">
                 <Users size={12} className="text-warning" />
                 竞品: {artist.competitors.length} 位
+                {artist.competitors.length > 0 && (
+                  <span className="text-text-muted ml-1">
+                    ({artist.competitors.join('、')})
+                  </span>
+                )}
               </span>
             </div>
           </div>
